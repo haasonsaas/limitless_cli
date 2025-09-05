@@ -1,0 +1,50 @@
+# Example configuration for Limitless CLI
+# Copy this file to ~/.limitless/config.yaml and update with your settings
+
+# Your Limitless API key (required)
+# Get this from https://limitless.ai/settings/api
+api_key: "sk-your-limitless-api-key-here"
+
+# Limitless API base URL
+base_url: "https://api.limitless.ai"
+
+# Local database path
+db_path: "~/.limitless/limitless.db"
+
+# Vector index path (legacy - kept for compatibility)
+index_path: "~/.limitless/index.faiss"
+
+# Vector database path for embeddings
+vector_db_path: "~/.limitless/vectors.db"
+
+# Embedding model for semantic search (Ollama model name)
+# Options: "nomic-embed-text", "mxbai-embed-large", "all-minilm"
+embedding_model: "nomic-embed-text"
+
+# LLM model for question answering (Ollama model name)
+# Options: "llama3.2", "llama3.1", "mistral", "gemma2", "qwen2.5"
+llm_model: "llama3.2"
+
+# Ollama server URL
+ollama_url: "http://localhost:11434"
+
+# Use Ollama for local inference (recommended)
+use_ollama: true
+
+# Default output format
+# Options: "text", "json", "markdown"
+output_format: "text"
+
+# Additional settings (optional)
+# sync:
+#   batch_size: 100
+#   max_retries: 3
+#
+# search:
+#   max_results: 50
+#   snippet_length: 200
+#
+# llm:
+#   temperature: 0.1
+#   max_tokens: 1000
+#   timeout: 30s

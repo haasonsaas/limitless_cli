@@ -1,0 +1,56 @@
+# Binaries
+/limitless
+*.exe
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Local development files
+*.log
+debug_api.go
+inspect_api.go
+test_api.go
+
+# OS Files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Go specific
+vendor/
+
+# Database files (local development)
+*.db
+*.sqlite
+*.sqlite3
+
+# Embeddings and vector data
+vectors.db
+limitless.db
+*.faiss
+*.index
+
+# Limitless CLI data directory
+.limitless/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Log files
+*.log
+logs/
