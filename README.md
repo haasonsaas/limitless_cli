@@ -304,11 +304,9 @@ go test ./...       # Unit tests
 
 MIT License - see [LICENSE](LICENSE) for details.
 
-## 🆘 Support
+## 🐛 Issues
 
-- 📧 **Email**: support@limitless.ai
-- 🐛 **Issues**: GitHub Issues
-- 💬 **Discord**: [Community Server](https://discord.gg/limitless)
+If you encounter any problems, please open an issue on GitHub.
 
 ---
 
