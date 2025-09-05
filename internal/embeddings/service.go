@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"limitless-cli/internal/errors"
 	"limitless-cli/internal/models"
 	"limitless-cli/internal/ollama"
 	"limitless-cli/internal/vector"
@@ -109,16 +110,36 @@ func (s *Service) EmbedLifelog(lifelog *models.Lifelog) error {
 
 // EmbedLifelogs processes multiple lifelogs in batch
 func (s *Service) EmbedLifelogs(lifelogs []*models.Lifelog, progressCallback func(int, int)) error {
+	var embeddingErrors []error
+	successCount := 0
+
 	for i, lifelog := range lifelogs {
 		if progressCallback != nil {
 			progressCallback(i+1, len(lifelogs))
 		}
 
 		if err := s.EmbedLifelog(lifelog); err != nil {
-			// Log error but continue with other lifelogs
-			fmt.Printf("Warning: Failed to embed lifelog %s: %v\n", lifelog.ID, err)
+			// Use centralized error handling
+			embeddingErr := errors.WrapError(fmt.Sprintf("embed lifelog %s", lifelog.ID), err)
+			embeddingErrors = append(embeddingErrors, embeddingErr)
+			errors.HandleRecoverable(fmt.Sprintf("embed lifelog %s", lifelog.ID), err)
 			continue
 		}
+		successCount++
+	}
+
+	// Provide summary of results
+	if len(embeddingErrors) > 0 {
+		fmt.Printf("🎯 Embedding complete: %d/%d lifelogs processed successfully, %d failed\n", 
+			successCount, len(lifelogs), len(embeddingErrors))
+		
+		// If more than 50% failed, return error to alert user
+		if len(embeddingErrors) > len(lifelogs)/2 {
+			return fmt.Errorf("embedding failed for majority of lifelogs (%d/%d). First error: %w", 
+				len(embeddingErrors), len(lifelogs), embeddingErrors[0])
+		}
+	} else {
+		fmt.Printf("✅ Successfully embedded all %d lifelogs\n", len(lifelogs))
 	}
 
 	return nil

@@ -26,6 +26,7 @@ func init() {
 	rootCmd.AddCommand(cmd.AskCmd)
 	rootCmd.AddCommand(cmd.ShowCmd)
 	rootCmd.AddCommand(cmd.EvalCmd)
+	rootCmd.AddCommand(cmd.TuneCmd)
 	rootCmd.AddCommand(cmd.VersionCmd)
 }
 

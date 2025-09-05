@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"limitless-cli/internal/config"
+	"limitless-cli/internal/errors"
 	"limitless-cli/internal/models"
 )
 
@@ -106,10 +107,15 @@ func (c *Client) makeRequest(method, endpoint string, params url.Values) (*http.
 			resp.Body.Close()
 		}
 
+		var baseErr error
 		if len(errorBody) > 0 && len(errorBody) < 500 {
-			return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(errorBody))
+			baseErr = fmt.Errorf("API error: %s", string(errorBody))
+		} else {
+			baseErr = fmt.Errorf("HTTP status %d", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("API request failed with status %d", resp.StatusCode)
+
+		// Return user-friendly API error
+		return nil, errors.NewAPIError(resp.StatusCode, "API request", baseErr)
 	}
 
 	return resp, nil

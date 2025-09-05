@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"limitless-cli/internal/errors"
 )
 
 // Client handles Ollama API interactions
@@ -88,13 +90,14 @@ func (c *Client) GetEmbedding(model, text string) ([]float32, error) {
 
 	resp, err := c.httpClient.Post(c.baseURL+"/api/embeddings", "application/json", bytes.NewBuffer(body))
 	if err != nil {
-		return nil, fmt.Errorf("failed to make request: %w", err)
+		return nil, errors.NewNetworkError("Ollama embedding request", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		bodyBytes, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("Ollama API error %d: %s", resp.StatusCode, string(bodyBytes))
+		baseErr := fmt.Errorf("Ollama error: %s", string(bodyBytes))
+		return nil, errors.NewServiceUnavailableError("Ollama", baseErr)
 	}
 
 	var embResp EmbeddingResponse

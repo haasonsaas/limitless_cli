@@ -9,6 +9,7 @@ import (
 	"limitless-cli/internal/config"
 	"limitless-cli/internal/db"
 	"limitless-cli/internal/embeddings"
+	"limitless-cli/internal/errors"
 	"limitless-cli/internal/models"
 )
 
@@ -18,6 +19,7 @@ type Engine struct {
 	embeddingModel   string
 	db               *db.DB
 	embeddingService *embeddings.Service
+	config           *SearchConfig
 }
 
 // New creates a new search engine
@@ -43,6 +45,7 @@ func New(indexPath, embeddingModel string) (*Engine, error) {
 		embeddingModel:   embeddingModel,
 		db:               database,
 		embeddingService: embeddingService,
+		config:           DefaultSearchConfig(),
 	}, nil
 }
 
@@ -52,6 +55,35 @@ func (e *Engine) Close() error {
 		e.embeddingService.Close()
 	}
 	return e.db.Close()
+}
+
+// SetConfig updates the search configuration
+func (e *Engine) SetConfig(config *SearchConfig) error {
+	if err := config.ValidateConfig(); err != nil {
+		return fmt.Errorf("invalid search config: %w", err)
+	}
+	e.config = config
+	return nil
+}
+
+// GetConfig returns the current search configuration
+func (e *Engine) GetConfig() *SearchConfig {
+	return e.config
+}
+
+// TuneForPrecision configures the engine for high precision
+func (e *Engine) TuneForPrecision() {
+	e.config = e.config.TuneForPrecision()
+}
+
+// TuneForRecall configures the engine for high recall
+func (e *Engine) TuneForRecall() {
+	e.config = e.config.TuneForRecall()
+}
+
+// TuneForRecency configures the engine to favor recent items
+func (e *Engine) TuneForRecency() {
+	e.config = e.config.TuneForRecency()
 }
 
 // Search performs hybrid search combining text and semantic search
@@ -70,8 +102,13 @@ func (e *Engine) intelligentSearch(query string, limit int, since, until *time.T
 		if err == nil {
 			for _, result := range semanticResults {
 				if !seenIDs[result.Lifelog.ID] {
-					// Boost semantic search results significantly to compete with keyword scores
-					result.Score *= 50.0 // Much higher boost to ensure semantic results appear first
+					// Apply configurable semantic weight to balance with keyword results
+					result.Score *= e.config.SemanticWeight * 100.0 // Scale up to compete with keyword scores
+					
+					// Apply recency boost
+					recencyMultiplier := e.config.ApplyRecencyBoost(result.Lifelog.Timestamp)
+					result.Score *= recencyMultiplier
+					
 					allResults = append(allResults, result)
 					seenIDs[result.Lifelog.ID] = true
 				}
@@ -84,25 +121,30 @@ func (e *Engine) intelligentSearch(query string, limit int, since, until *time.T
 	strategies := processor.ProcessNaturalLanguageQuery(query)
 
 	// Try each search strategy in priority order
+	searchErrors := make([]error, 0)
 	for _, strategy := range strategies {
 		for _, term := range strategy.Terms {
 			results, err := e.textSearch(term, limit*2, since) // Get more results to filter
 			if err != nil {
-				continue // Skip failed searches
+				searchErr := errors.WrapError(fmt.Sprintf("text search for term '%s'", term), err)
+				searchErrors = append(searchErrors, searchErr)
+				errors.HandleRecoverable(fmt.Sprintf("text search (strategy: %s, term: %s)", strategy.Type, term), err)
+				continue // Continue with next term
 			}
 
 			// Add unique results with priority weighting
 			for _, result := range results {
 				if !seenIDs[result.Lifelog.ID] {
-					// Weight score by strategy priority
-					switch strategy.Priority {
-					case "high":
-						result.Score *= 2.0
-					case "medium":
-						result.Score *= 1.5
-					case "low":
-						result.Score *= 1.0
-					}
+					// Apply keyword weight to balance with semantic results
+					result.Score *= e.config.KeywordWeight
+					
+					// Weight score by strategy priority using config
+					priorityMultiplier := e.config.GetPriorityMultiplier(strategy.Priority)
+					result.Score *= priorityMultiplier
+					
+					// Apply recency boost
+					recencyMultiplier := e.config.ApplyRecencyBoost(result.Lifelog.Timestamp)
+					result.Score *= recencyMultiplier
 
 					allResults = append(allResults, result)
 					seenIDs[result.Lifelog.ID] = true
@@ -246,8 +288,8 @@ func (e *Engine) semanticSearch(query string, limit int) ([]*models.SearchResult
 		return []*models.SearchResult{}, nil
 	}
 
-	// Perform similarity search with lower threshold
-	vectorResults, err := e.embeddingService.SimilaritySearch(query, limit*2, 0.1)
+	// Perform similarity search with configurable threshold
+	vectorResults, err := e.embeddingService.SimilaritySearch(query, limit*2, e.config.SemanticThreshold)
 	if err != nil {
 		return nil, fmt.Errorf("semantic search failed: %w", err)
 	}
@@ -265,6 +307,7 @@ func (e *Engine) semanticSearch(query string, limit int) ([]*models.SearchResult
 			// Fetch lifelog from database
 			lifelog, err = e.db.GetLifelog(vResult.Entry.LifelogID)
 			if err != nil {
+				errors.HandleRecoverable(fmt.Sprintf("fetch lifelog %s for semantic result", vResult.Entry.LifelogID), err)
 				continue // Skip if we can't find the lifelog
 			}
 			seenLifelogs[vResult.Entry.LifelogID] = lifelog

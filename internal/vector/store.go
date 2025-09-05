@@ -4,10 +4,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	"sort"
 
 	_ "github.com/mattn/go-sqlite3"
+	"limitless-cli/internal/errors"
 	"limitless-cli/internal/models"
 )
 
@@ -154,6 +156,7 @@ func (s *Store) SimilaritySearch(queryVector []float32, limit int, threshold flo
 	defer rows.Close()
 
 	var results []*SimilarityResult
+	skippedEntries := 0
 
 	for rows.Next() {
 		var entry VectorEntry
@@ -167,11 +170,15 @@ func (s *Store) SimilaritySearch(queryVector []float32, limit int, threshold flo
 			&vectorJSON,
 		)
 		if err != nil {
+			skippedEntries++
+			errors.HandleRecoverable(fmt.Sprintf("scan vector entry %s", entry.ID), err)
 			continue // Skip problematic entries
 		}
 
 		// Unmarshal vector
 		if err := json.Unmarshal([]byte(vectorJSON), &entry.Vector); err != nil {
+			skippedEntries++
+			errors.HandleRecoverable(fmt.Sprintf("unmarshal vector for entry %s", entry.ID), err)
 			continue // Skip entries with invalid vectors
 		}
 
@@ -193,6 +200,11 @@ func (s *Store) SimilaritySearch(queryVector []float32, limit int, threshold flo
 	// Limit results
 	if len(results) > limit {
 		results = results[:limit]
+	}
+
+	// Log summary if we skipped entries
+	if skippedEntries > 0 {
+		log.Printf("Warning: Skipped %d problematic vector entries during similarity search", skippedEntries)
 	}
 
 	return results, nil
